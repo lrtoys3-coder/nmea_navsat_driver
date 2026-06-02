@@ -41,7 +41,8 @@ from libnmea_navsat_driver.driver import Ros2NMEADriver
 
 def nmea_sentence_callback(nmea_sentence, driver):
     try:
-        driver.add_sentence(nmea_sentence.sentence, frame_id=nmea_sentence.header.frame_id,
+        # driver.add_sentence(nmea_sentence.sentence, frame_id=nmea_sentence.header.frame_id,
+        driver.add_sentence(nmea_sentence.sentence, frame_id="gnss_link",
                             timestamp=nmea_sentence.header.stamp)
     except ValueError as e:
         rclpy.get_logger().warn(
@@ -62,3 +63,6 @@ def main(args=None):
     rclpy.spin(driver)
 
     rclpy.shutdown()
+    
+# if __name__ == "__main__":
+#     main()

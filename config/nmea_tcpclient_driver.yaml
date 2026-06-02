@@ -3,3 +3,25 @@ nmea_navsat_driver:
     ip: "192.168.131.22"
     port: 9001
     buffer_size: 4096
+    useRMC: False
+    use_GNSS_time: False
+    frame_id: "gnss_link"
+    time_ref_source: "gnss_link"
+
+    # Topic switches
+    publish_nmea_sentence: False
+    publish_fix: True
+    publish_vel: True
+    publish_vel_twist: True
+    publish_heading: True
+    publish_orientation: True
+    publish_imu: True
+    publish_time_reference: True
+
+    # Covariance defaults
+    velocity_covariance: 0.04
+    velocity_angular_covariance: 99999.0
+    orientation_covariance: 0.0012
+    orientation_position_covariance: 99999.0
+    imu_angular_velocity_covariance: 0.0004
+    imu_linear_acceleration_covariance: 0.01

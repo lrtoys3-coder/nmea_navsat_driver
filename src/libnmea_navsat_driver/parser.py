@@ -39,16 +39,20 @@ import rclpy
 logger = rclpy.logging.get_logger('nmea_navsat_driver')
 
 
+def _strip_checksum(field):
+    return field.split('*', 1)[0]
+
+
 def safe_float(field):
     try:
-        return float(field)
+        return float(_strip_checksum(field))
     except ValueError:
         return float('NaN')
 
 
 def safe_int(field):
     try:
-        return int(field)
+        return int(_strip_checksum(field))
     except ValueError:
         return 0
 
@@ -78,6 +82,7 @@ def convert_time(nmea_utc):
         tuple(float, float): 2-tuple of (NaN, NaN) if the sentence does not contain valid time.
     """
     # If one of the time fields is empty, return NaN seconds
+    nmea_utc = _strip_checksum(nmea_utc)
     if not nmea_utc[0:2] or not nmea_utc[2:4] or not nmea_utc[4:6]:
         return (float('NaN'), float('NaN'))
 
@@ -114,6 +119,8 @@ def convert_time_rmc(date_str, time_str):
         tuple(float, float): 2-tuple of (NaN, NaN) if the sentence does not contain valid time.
     """
     # If one of the time fields is empty, return NaN seconds
+    date_str = _strip_checksum(date_str)
+    time_str = _strip_checksum(time_str)
     if not date_str[0:6] or not time_str[0:2] or not time_str[2:4] or not time_str[4:6]:
         return (float('NaN'), float('NaN'))
 
@@ -158,6 +165,14 @@ def convert_deg_to_rads(degs):
     return math.radians(safe_float(degs))
 
 
+def convert_deg_per_sec_to_rads(degs_per_sec):
+    return math.radians(safe_float(degs_per_sec))
+
+
+def convert_g_to_mps2(g_value):
+    return safe_float(g_value) * 9.81
+
+
 """Format for this dictionary is a sentence identifier (e.g. "GGA") as the key, with a
 list of tuples where each tuple is a field name, conversion function and index
 into the split sentence"""
@@ -199,6 +214,27 @@ parse_maps = {
     "VTG": [
         ("true_course", convert_deg_to_rads, 1),
         ("speed", convert_knots_to_mps, 5)
+    ],
+    # Proprietary position/attitude sentence: $GPFPD,...
+    "FPD": [
+        ("heading", safe_float, 3),
+        ("pitch", safe_float, 4),
+        ("roll", safe_float, 5),
+        ("latitude", safe_float, 6),
+        ("longitude", safe_float, 7),
+        ("altitude", safe_float, 8),
+        ("ve", safe_float, 9),
+        ("vn", safe_float, 10),
+        ("vu", safe_float, 11),
+    ],
+    # Proprietary IMU sentence: $GTIMU,...
+    "IMU": [
+        ("gx", convert_deg_per_sec_to_rads, 3),
+        ("gy", convert_deg_per_sec_to_rads, 4),
+        ("gz", convert_deg_per_sec_to_rads, 5),
+        ("ax", convert_g_to_mps2, 6),
+        ("ay", convert_g_to_mps2, 7),
+        ("az", convert_g_to_mps2, 8),
     ]
 }
 
@@ -206,14 +242,20 @@ parse_maps = {
 def parse_nmea_sentence(nmea_sentence):
     # Check for a valid nmea sentence
 
-    if not re.match(r'(^\$GP|^\$GN|^\$GL|^\$IN).*\*[0-9A-Fa-f]{2}$', nmea_sentence):
+    if not re.match(r'(^\$GP|^\$GN|^\$GL|^\$IN|^\$GT).*\*[0-9A-Fa-f]{2}$', nmea_sentence):
         logger.debug("Regex didn't match, sentence not valid NMEA? Sentence was: %s"
                      % repr(nmea_sentence))
         return False
     fields = [field.strip(',') for field in nmea_sentence.split(',')]
 
-    # Ignore the $ and talker ID portions (e.g. GP)
-    sentence_type = fields[0][3:]
+    sentence_id = fields[0][1:]
+    if sentence_id == 'GPFPD':
+        sentence_type = 'FPD'
+    elif sentence_id == 'GTIMU':
+        sentence_type = 'IMU'
+    else:
+        # Ignore the $ and talker ID portions (e.g. GP)
+        sentence_type = fields[0][3:]
 
     if sentence_type not in parse_maps:
         logger.debug("Sentence type %s not in parse map, ignoring."
